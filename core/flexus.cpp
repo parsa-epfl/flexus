@@ -51,6 +51,7 @@ class FlexusImpl : public FlexusInterface
 
     bool theQuiesceRequested;
     bool theSaveRequested;
+    bool paused;
 
     std::list<std::pair<uint64_t, std::string>> dbgOverrides;
 
@@ -85,6 +86,10 @@ class FlexusImpl : public FlexusInterface
     void setDebugOverride();
     void terminateSimulation();
 
+    void pause();
+    void resume();
+    bool isPaused();
+
   public:
     FlexusImpl(Qemu::API::conf_object_t* anObject)
       : cpu_watchdog_timeout(100000)
@@ -96,6 +101,7 @@ class FlexusImpl : public FlexusInterface
       , theCycleCountStat("sys-cycles")
       , theQuiesceRequested(false)
       , theSaveRequested(false)
+      , paused(false)
     {
         Flexus::Dbg::Debugger::theDebugger->connectCycleCount(&theCycleCount, &cycle_delay_log);
     }
@@ -108,6 +114,22 @@ FlexusImpl::setCycle(uint64_t cycle)
     theCycleCount = cycle;
     theStopCycle += cycle;
     cycle_delay_log += cycle;
+}
+
+void FlexusImpl::pause()
+{
+    paused = true;
+    // TODO see if you need to add in qemu calls here too
+}
+
+void FlexusImpl::resume()
+{
+    paused = false;
+    // Call tick to let host timers fire and avoid immediately pausing again
+}
+bool FlexusImpl::isPaused()
+{
+    return paused;
 }
 
 void
@@ -136,7 +158,14 @@ FlexusImpl::advanceCycles(index_t aCycleCount)
     theCycleCountStat += aCycleCount;
     advanced_cycle_count += aCycleCount;
 
-    Qemu::API::qemu_api.tick();
+    for (int i = 0; i < aCycleCount; i++) {
+        Qemu::API::qemu_api.tick(false);
+        // Pause might be called by virtual timer after updating time, go on busy wait until pause is removed
+        while (isPaused()) {
+            // Make sure timers are still called but time not advanced
+            Qemu::API::qemu_api.tick(true);
+        }
+    }
 
     if (dbgOverrides.size()) {
         auto &front = dbgOverrides.front();
@@ -148,8 +177,10 @@ FlexusImpl::advanceCycles(index_t aCycleCount)
     }
 
     if ((theStopCycle > 0) && (theCycleCount >= theStopCycle)) {
-        DBG_(Dev, (<< "Reached target cycle count. Ending simulation."));
-        terminateSimulation();
+        if (Flexus::Qemu::API::qemu_api.can_stop()){
+            DBG_(Dev, (<< "Reached target cycle count. Ending simulation."));
+            terminateSimulation();
+        }
     }
 
     static uint64_t last_stats = 0;
@@ -178,6 +209,9 @@ FlexusImpl::doCycle()
     FLEXUS_PROFILE();
     // Frequencies are normalized to base 10
     for(index_t iter_idx = 0; iter_idx < 10; iter_idx++) {
+        if (isPaused()){
+            break;
+        }
         FLEXUS_DBG("--------------START FLEXUS CYCLE " << theCycleCount << " ------------------------");
         index_t advanceBy, oldCount = theCycleCount;
         advanceBy = invokeDrives(iter_idx);
