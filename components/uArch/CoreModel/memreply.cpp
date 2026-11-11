@@ -168,7 +168,9 @@ CoreImpl::invalidate(PhysicalMemoryAddress anAddress)
             // it must be squashed.  Otherwise, it overrides Simics.
             if (first_incomplete && temp->theSequenceNum >= *first_incomplete) {
                 // Load must be squashed and re-executed
-                int32_t seq_num = 0;
+                // Preserve the full sequence number when resuming the address scan.
+                // Truncation can move lower_bound backwards and replay loads forever.
+                uint64_t seq_num = 0;
                 PhysicalMemoryAddress addr;
                 bool research = false;
                 if (start != end) {
@@ -184,7 +186,7 @@ CoreImpl::invalidate(PhysicalMemoryAddress anAddress)
                 }
 
                 // Record invalidate replays
-                if (!temp->status() == kComplete) {
+                if (!(temp->status() == kComplete)) {
                     // Load was squashed and could not forward.
                     if (system) {
                         ++theRaces_LoadReplayed_System;
@@ -296,6 +298,12 @@ CoreImpl::processReply(MemOp const& anOperation)
         case kCASReply:
         case kStoreReply: acquireWritePermission(addr);
         case kLoadReply:
+            if (anOperation.theTracker->source()) {
+                if (*(anOperation.theTracker->source()) == "MMU") {
+                    totalPageWalkLatency += (theCycleCount - anOperation.theTracker->startCycle());
+                    totalPageWalks++;
+                }
+            }
         case kAtomicPreloadReply:
             if (anOperation.theTracker && !anOperation.theTracker->completionCycle()) {
                 anOperation.theTracker->complete(); // The transaction is done.
