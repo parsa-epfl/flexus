@@ -40,6 +40,10 @@ class FlexusInterface
     virtual void pause()  = 0;
     virtual void resume() = 0;
     virtual bool isPaused() = 0;
+    // ASID tracking interface
+    virtual void initializeASIDList() = 0;
+    virtual bool isASIDInitialized() const = 0;
+    virtual void notifyASIDChange(int core_id, uint16_t new_asid) = 0;
 };
 
 extern FlexusInterface* theFlexus;
