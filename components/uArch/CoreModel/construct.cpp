@@ -271,6 +271,7 @@ CoreImpl::CoreImpl(uArchOptions_t options,
   , extraXRegs(options.extraXRegs)
   , extraVRegs(options.extraVRegs)
   , numExeStages(options.numExeStages)
+  , theLegacyTiming(options.legacyTiming)
   , intAluCyclesToReady(options.numIntAlu, 0)
   , intMultCyclesToReady(options.numIntMult, 0)
   , fpAluCyclesToReady(options.numFpAlu, 0)

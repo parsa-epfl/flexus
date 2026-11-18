@@ -810,6 +810,7 @@ class CacheController
                     uint32_t aTagIssueLatency,
                     uint32_t aDataLatency,
                     uint32_t aDataIssueLatency,
+                    uint32_t aMafIssueLatency,
                     int32_t nodeId,
                     tFillLevel aCacheLevel,
                     uint32_t aQueueSize,

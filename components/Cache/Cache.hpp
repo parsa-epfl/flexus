@@ -18,6 +18,7 @@ COMPONENT_PARAMETERS(
   PARAMETER( TagIssueLatency, uint32_t, "Minimum delay between issues to tag pipeline", "dup_tag_issue_lat", 0 )
   PARAMETER( DataLatency, uint32_t, "Total latency of data pipeline", "data_lat", 1 )
   PARAMETER( DataIssueLatency, uint32_t, "Minimum delay between issues to data pipeline", "data_issue_lat", 0 )
+  PARAMETER( MafIssueLatency, uint32_t, "Minimum delay between issues to the MAF server", "maf_issue_lat", 0 )
   PARAMETER( CacheLevel, Flexus::SharedTypes::tFillLevel, "CacheLevel", "level", Flexus::SharedTypes::eUnknown )
   PARAMETER( QueueSizes, uint32_t, "Size of input and output queues", "queue_size", 8 )
   PARAMETER( PreQueueSizes, uint32_t, "Size of input arbitration queues", "pre_queue_size", 4 )

@@ -520,6 +520,7 @@ struct uArchOptions_t
     uint32_t extraXRegs;
     uint32_t extraVRegs;
     uint32_t numExeStages;
+    bool legacyTiming;
 
     uint32_t numIntAlu;
     uint32_t intAluOpLatency;

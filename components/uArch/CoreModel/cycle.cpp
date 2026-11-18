@@ -90,6 +90,22 @@ bool equalTwoLists(action_list_t& a, action_list_t& b)
 }
 
 void
+CoreImpl::issueMemory()
+{
+    DBG_(VVerb, (<< "*** Issue Mem *** "));
+    issuePartialSnoop();
+    issueStore();
+    issueAtomic();
+    issueAtomicSpecWrite();
+    issueSpecial();
+    valuePredictAtomic();
+    //  checkExtraLatencyTimeout();
+    resolveCheckpoint();
+    DBG_(Verb, (<< "*** Arb *** "));
+    arbitrate();
+}
+
+void
 CoreImpl::cycle(eExceptionType aPendingInterrupt)
 {
     ++theCycleCallCount;
@@ -199,9 +215,10 @@ CoreImpl::cycle(eExceptionType aPendingInterrupt)
 
     DBG_(VVerb, (<< "*** WB and Retire *** "));
 
+    if (theLegacyTiming) issueMemory();   // pre-#131: a store committed this cycle issues next cycle
     // Retire instruction from the ROB to the SRB
     retire();
-    evaluateWB();
+    if (!theLegacyTiming) evaluateWB();
 
     if (theRetireCount > 0) { theIdleThisCycle = false; }
 
@@ -247,7 +264,7 @@ CoreImpl::cycle(eExceptionType aPendingInterrupt)
     action_list_t tmp;
 
     uint32_t numIters = 0;
-    while(!equalTwoLists(theRescheduledActions[idx], tmp) && numIters < 4) {    // Tmp fix to prevent livelock, TODO: fix later
+    while(!equalTwoLists(theRescheduledActions[idx], tmp) && numIters < (theLegacyTiming ? 1u : 4u)) {    // Tmp fix to prevent livelock, TODO: fix later
         DBG_(VVerb, (<< "EXE Stage " << idx << " has " << theRescheduledActions[idx].size() << " actions to process"));
         tmp = theRescheduledActions[idx];
         theUsedALU = 0;
@@ -272,19 +289,8 @@ CoreImpl::cycle(eExceptionType aPendingInterrupt)
     }
     resetFreeEUs();
 
-    DBG_(VVerb, (<< "*** Issue Mem *** "));
-
-    issuePartialSnoop();
-    issueStore();
-    issueAtomic();
-    issueAtomicSpecWrite();
-    issueSpecial();
-    valuePredictAtomic();
-    //  checkExtraLatencyTimeout();
-    resolveCheckpoint();
-
-    DBG_(Verb, (<< "*** Arb *** "));
-    arbitrate();
+    if (!theLegacyTiming) issueMemory();
+    else evaluateWB();   // pre-#131: dependents see ALU results one cycle later (2-cycle dependent latency)
 
     // ===== Redispatch any instructions that can be dispatched ===== //
     DBG_(VVerb, (<< "*** Redispatch *** "));
