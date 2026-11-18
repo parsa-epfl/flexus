@@ -515,6 +515,7 @@ class CoreImpl : public CoreModel
     uint32_t extraXRegs;
     uint32_t extraVRegs;
     uint32_t numExeStages;
+    bool theLegacyTiming;
 
     // Cycles until each FU becomes ready to accept a new operation
     std::vector<uint32_t> intAluCyclesToReady;
@@ -562,6 +563,7 @@ class CoreImpl : public CoreModel
     void prepareWB();
     void prepareRD();
     void arbitrate();
+    void issueMemory();
     void evaluate(int32_t idx);
     void evaluateWB();
     void evaluateRD();
