@@ -38,29 +38,10 @@ predict taken. Its table index is
 a history longer than `log2(gshare_size)` is truncated by the mask, without
 folding. A zero-bit history gives a PC-indexed counter table.
 
-TAGE (`PREDICTOR`) and `GShare` both implement `DirectionPredictor`, overriding
-the same five runtime methods and two checkpoint methods:
-
-```cpp
-class DirectionPredictor {
-public:
-    virtual ~DirectionPredictor() = default;
-    virtual void checkpointHistory(BPredState& state) const = 0;
-    virtual bool get_prediction(uint64_t pc, BPredState& state) = 0;
-    virtual void update_history(const BPredState& state, bool taken, uint64_t pc) = 0;
-    virtual void restore_history(const BPredState& state) = 0;
-    virtual void update_predictor(uint64_t pc, const BPredState& state, bool taken) = 0;
-    virtual nlohmann::json saveState() const = 0;
-    virtual void loadState(nlohmann::json checkpoint) = 0;
-};
-```
-
-`BranchPredictor` owns one `std::unique_ptr<DirectionPredictor>`. Selection is
-confined to construction, statistics, and checkpoint payloads; prediction,
-history, and training callers use the common interface. Adding a predictor
-requires implementing this interface and registering its construction. Matching
-signatures and lifecycle rules allow each algorithm to keep its own history,
-counter tables, and per-instruction metadata.
+`BranchPredictor` constructs either `PREDICTOR` (TAGE) or `GShare` and dispatches
+the same prediction, history checkpoint/recovery, training, and state save/load
+operations to the selected implementation. Each keeps its own history, tables,
+and per-instruction metadata. There is no common base class.
 
 Prediction occurs in `FetchAddressGenerate`, before instruction translation,
 I-cache service, or decode. The BTB first identifies whether the current PC is a
@@ -70,25 +51,43 @@ speculative history. Other recognized branches shift in taken. History is
 checkpointed at the same recognized-branch boundary for both predictors. On a
 redirect, the checkpoint is restored and the actual outcome is inserted when the
 redirect requests it; redirects that request no insertion only restore history.
-Both implementations assert that checkpoint history metadata is unused and that
-direction lookups are conditional. Both `update_history` implementations force
-taken for a nonconditional predicted type, even if the supplied outcome is false.
 
 GShare trains its counters at commit, using the index saved at prediction time
 and the actual branch direction. Younger predictions therefore cannot change
-which entry is trained, and counter training does not shift history again. Both
-predictors require a saved conditional lookup for training; absent prediction
-metadata makes training a no-op, and training preserves live speculative history.
-The inherited BTB gating also means a BTB-missed branch has no history snapshot or
-direction prediction and does not train GShare on that occurrence. It becomes
+which entry is trained, and counter training does not shift history again.
+GShare requires a saved conditional lookup for training; absent prediction
+metadata makes its training a no-op. The inherited BTB gating also means a
+BTB-missed branch has no history snapshot or direction prediction and does not
+train GShare on that occurrence. It becomes
 eligible for direction prediction/training once the BTB recognizes it.
 
-Checkpoint loading still reads the common BTB from `<core>-bpred.json`, for
-example `000-bpred.json`. In GShare mode, any `tage` field is ignored and every
-restore resets GShare history/counters to their initial values. GShare saves
-contain the BTB only: its interface `saveState()` returns an empty JSON object,
-and `loadState(json)` resets the predictor. GShare state serialization is not
-implemented. Existing TAGE checkpoint contents and restore behavior are unchanged.
+Checkpoint loading reads the shared BTB and the selected direction predictor
+from `<core>-bpred.json`, for example `000-bpred.json`. In GShare mode, Flexus
+saves/restores the complete GShare counter table and current global history in
+the `gshare` object. Like TAGE, loading expects the selected predictor's state
+to be present and assumes matching table sizes in WormCache and Flexus.
+
+WormCache already stores GShare in its native fetch checkpoints. Its
+`checkpoint_conversion` program now exports that state alongside `btb` and
+`tage` into each Flexus predictor JSON file. Use the existing conversion command
+from the WormCache repository:
+
+```sh
+cargo run --release --bin checkpoint_conversion -- <wormcache-checkpoint-dir> <converter-config.json> <flexus-checkpoint-dir>
+```
+
+The `gshare` object contains `TABLE_SIZE`, `GHIST`, and `table`. The loader
+asserts that the saved table size matches its configured table, then restores
+history and counters directly. History uses the existing configured history
+mask. Configure both simulators with the same table size before saving/loading;
+for example, a WormCache build with `BP_GSHARE_SET = 8192` can use:
+
+```text
+flexus.set "-fag:predictor" "GShare"
+flexus.set "-fag:gshare_history" "64"
+flexus.set "-fag:gshare_size" "8192"
+```
+
 Setting `-fag:perfect` to `1` selects the existing perfect-BPU path, overriding the
 direction-predictor selection.
 
@@ -97,9 +96,9 @@ GShare conditional lookups and conditional mispredictions use separate
 they do not increment the corresponding TAGE counters. BTB, indirect-target,
 and return prediction continue to use their shared statistics.
 
-The standalone checks verify method signatures at compile time and exercise both
-predictors through common pointers, including their shared lifecycle rules. Run
-them with:
+The standalone checks cover GShare lookup/training/recovery, checkpoint round
+trips, restored history/counters, continued training, wrapper save/load, and TAGE
+regression behavior. Run them with:
 
 ```sh
 bash tests/branch_predictor/run.sh --sanitize

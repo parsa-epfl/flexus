@@ -1,6 +1,7 @@
 #ifndef FLEXUS_BRANCHPREDICTOR_GSHARE_HPP_INCLUDED
 #define FLEXUS_BRANCHPREDICTOR_GSHARE_HPP_INCLUDED
 
+#include <core/checkpoint/json.hpp>
 #include <components/uFetch/uFetchTypes.hpp>
 
 #include <algorithm>
@@ -105,6 +106,29 @@ class GShare
     {
         theHistory = 0;
         std::fill(theCounters.begin(), theCounters.end(), uint8_t{1});
+    }
+
+    nlohmann::json saveState() const
+    {
+        // WormCache exports the same history and counter table under "gshare"
+        // in <core>-bpred.json, alongside the existing BTB and TAGE payloads.
+        return nlohmann::json{
+            {"TABLE_SIZE", theCounters.size()},
+            {"GHIST", theHistory},
+            {"table", theCounters},
+        };
+    }
+
+    void loadState(nlohmann::json checkpoint)
+    {
+        // As with TAGE, checkpoint and simulator dimensions are assumed to
+        // match. Restore the existing structure rather than resizing it.
+        assert(theCounters.size() == checkpoint["TABLE_SIZE"]);
+        assert(theCounters.size() == checkpoint["table"].size());
+        theHistory = checkpoint["GHIST"].get<uint64_t>() & theHistoryMask;
+        for (size_t i = 0; i < theCounters.size(); ++i) {
+            theCounters[i] = checkpoint["table"][i];
+        }
     }
 };
 

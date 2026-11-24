@@ -382,7 +382,7 @@ BranchPredictor::loadState(std::string const& aDirName, bool PerfectBPU)
 
     theBTB.loadState(checkpoint["btb"]);
     if (theGShare)
-        theGShare->reset(); // GShare intentionally starts cold on every checkpoint restore.
+        theGShare->loadState(checkpoint["gshare"]);
     else
         theTage->loadState(checkpoint["tage"]);
     ifs.close();
@@ -419,7 +419,9 @@ BranchPredictor::saveState(std::string const& aDirName)
     json checkpoint;
 
     checkpoint["btb"]  = theBTB.saveState();
-    if (theTage)
+    if (theGShare)
+        checkpoint["gshare"] = theGShare->saveState();
+    else
         checkpoint["tage"] = theTage->saveState();
 
     ofs << std::setw(4) << checkpoint << std::endl;
