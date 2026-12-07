@@ -667,6 +667,18 @@ struct TimeBreakdown
         }
     }
 
+    // Drain any accumulated gap beyond 1 cycle into kPrevStallCarryOver,
+    // then set theLastAccountedCycle to exactly 1 behind current so
+    // the subsequent 1-arg stall() call charges exactly 1 cycle.
+    void forceSync()
+    {
+        uint64_t current = theFlexus->cycleCount();
+        if (current > theLastAccountedCycle + 1) {
+            stall(kPrevStallCarryOver, current - theLastAccountedCycle - 1);
+            theLastAccountedCycle = current - 1;
+        }
+    }
+
     // Enqueue stall cycles
     uint64_t stall(eCycleClass aCycleClass)
     {

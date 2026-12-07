@@ -60,6 +60,9 @@ bool initializeParameters() {
   theFAGCfg.MaxBPred.initialize(1);
   theFAGCfg.BTBSets.initialize(512);
   theFAGCfg.BTBWays.initialize(4);
+  theFAGCfg.Predictor.initialize("TAGE");
+  theFAGCfg.GShareHistoryLength.initialize(13);
+  theFAGCfg.GShareTableSize.initialize(8192);
 
   theuFetchCfg.Threads.initialize(1);
   theuFetchCfg.FAQSize.initialize(1000);
@@ -68,6 +71,13 @@ bool initializeParameters() {
   theuFetchCfg.ICacheLineSize.initialize(64);
   theuFetchCfg.PerfectICache.initialize(true);
   theuFetchCfg.PrefetchEnabled.initialize(true);
+  theuFetchCfg.UseNextLinePath.initialize(false);
+  theuFetchCfg.NextLinePrefetching.initialize(true);
+  theuFetchCfg.PrefetchTrigger.initialize(0);
+  theuFetchCfg.NextLineCount.initialize(1);
+  theuFetchCfg.TagLookupsPerCycle.initialize(1);
+  theuFetchCfg.PrefetchQueueSize.initialize(16);
+  theuFetchCfg.MaxICacheEntryChecks.initialize(16);
   theuFetchCfg.Size.initialize(65536);
   theuFetchCfg.Associativity.initialize(2);
   theuFetchCfg.MissQueueSize.initialize(4);
