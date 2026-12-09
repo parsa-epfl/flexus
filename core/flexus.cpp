@@ -19,6 +19,7 @@
 #include <boost/iostreams/filter/gzip.hpp>
 #include <boost/iostreams/filtering_stream.hpp>
 #include <boost/algorithm/string.hpp>
+#include <atomic>
 #include <chrono>
 #include <ctime>
 #include <fstream>
@@ -55,7 +56,7 @@ class FlexusImpl : public FlexusInterface
     void_fn_vector theTerminateFunctions;
 
     bool theQuiesceRequested;
-    bool paused;
+    std::atomic<bool> paused;   // written by the QEMU main thread (pdes pause/play), read in advanceCycles
 
     std::list<std::pair<uint64_t, std::string>> dbgOverrides;
 
@@ -133,13 +134,11 @@ FlexusImpl::setCycle(uint64_t cycle)
 void FlexusImpl::pause()
 {
     paused = true;
-    // TODO see if you need to add in qemu calls here too
 }
 
 void FlexusImpl::resume()
 {
     paused = false;
-    // Call tick to let host timers fire and avoid immediately pausing again
 }
 bool FlexusImpl::isPaused()
 {
@@ -177,16 +176,9 @@ FlexusImpl::advanceCycles(index_t aCycleCount)
 
     for (int i = 0; i < aCycleCount; i++) {
         Qemu::API::qemu_api.tick(false);
-        // Pause might be called by virtual timer after updating time, go on busy wait until pause is removed
-        // TODO(perf): this busy-wait burns a full host core for the entire MNQ pause (a peer's whole
-        // quantum, seconds of wall-clock) — measured ~80% CPU on an otherwise-idle phantom node.
-        // tick(true) is time-neutral (libqflex_tick gates BOTH icount advance and warp/deadline on
-        // !paused), so sleeping between iterations changes no simulation semantics, only wall-clock
-        // wake-up latency (<=50us vs multi-second pauses). Suggested:
-        //     Qemu::API::qemu_api.tick(true);
-        //     std::this_thread::sleep_for(std::chrono::microseconds(50));  // + <thread>, <chrono>
-        // Also: `paused` (member, line ~54) is a plain bool written by the QEMU main thread and read
-        // here — should be std::atomic<bool> (today saved only by tick() being an opaque call).
+        // Pause might be called by virtual timer after updating time, go on busy wait until pause is removed.
+        // TODO(perf): this spins a host core for the whole MNQ pause; tick(true) is time-neutral, so a short
+        // sleep per iteration would change only the wake-up latency.
         while (isPaused()) {
             // Make sure timers are still called but time not advanced
             Qemu::API::qemu_api.tick(true);
