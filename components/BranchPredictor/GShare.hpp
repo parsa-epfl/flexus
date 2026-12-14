@@ -19,7 +19,6 @@ class GShare
 {
   private:
     uint64_t theHistoryMask;
-    uint32_t theIndexMask;
     uint64_t theHistory = 0;
     std::vector<uint8_t> theCounters;
 
@@ -33,20 +32,14 @@ class GShare
                                    : (uint64_t{1} << historyLength) - 1;
     }
 
-    static uint32_t indexMask(uint32_t tableSize)
-    {
-        if (tableSize == 0 || (tableSize & (tableSize - 1)) != 0) {
-            throw std::invalid_argument("GShare table size must be a positive power of two entries");
-        }
-        return tableSize - 1;
-    }
-
   public:
     GShare(uint32_t historyLength, uint32_t tableSize)
       : theHistoryMask(historyMask(historyLength))
-      , theIndexMask(indexMask(tableSize))
       , theCounters(tableSize, 1) // 0/1 predict not taken; 2/3 predict taken.
     {
+        if (theCounters.empty()) {
+            throw std::invalid_argument("GShare table size must be positive");
+        }
     }
 
     void checkpointHistory(BPredState& aBPState) const
@@ -59,9 +52,8 @@ class GShare
     {
         assert(aBPState.thePredictedType == kConditional);
 
-        // Ignore AArch64 instruction-alignment bits. Longer histories contribute
-        // only the low index-width bits; there is no tag or history folding.
-        aBPState.theGShareIndex = ((instruction_addr >> 2) ^ theHistory) & theIndexMask;
+        // Ignore AArch64 instruction-alignment bits and use WormCache's modulo index.
+        aBPState.theGShareIndex = ((instruction_addr >> 2) ^ theHistory) % theCounters.size();
         const uint8_t counter = theCounters[aBPState.theGShareIndex];
         aBPState.saturationCounter = static_cast<int8_t>(counter);
         aBPState.pred_taken = counter >= 2;

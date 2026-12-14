@@ -21,7 +21,7 @@ address-generation bandwidth, and prediction/training ports.
 | --- | --- | --- |
 | `-fag:predictor` | `TAGE` | Direction predictor: exactly `TAGE` or `GShare`. |
 | `-fag:gshare_history` | `13` | GShare global-history length in bits, from `0` through `64`. |
-| `-fag:gshare_size` | `8192` | Number of GShare 2-bit counter entries; must be a positive power of two. |
+| `-fag:gshare_size` | `8192` | Positive number of GShare 2-bit counter entries. |
 
 For example, select GShare in the Flexus configuration file with:
 
@@ -34,9 +34,9 @@ flexus.set "-fag:gshare_size" "8192"
 GShare starts with zero history and every counter at `1` (weakly not taken).
 Counters range from `0` through `3`; `0` and `1` predict not taken, and `2` and `3`
 predict taken. Its table index is
-`((PC >> 2) ^ GHR) & (gshare_size - 1)`. Only the low index-width bits contribute:
-a history longer than `log2(gshare_size)` is truncated by the mask, without
-folding. A zero-bit history gives a PC-indexed counter table.
+`((PC >> 2) ^ GHR) % gshare_size`, matching WormCache. For power-of-two table
+sizes, only the low index-width bits of the history contribute. A zero-bit
+history gives a PC-indexed counter table.
 
 `BranchPredictor` constructs either `PREDICTOR` (TAGE) or `GShare` and dispatches
 the same prediction, history checkpoint/recovery, training, and state save/load
