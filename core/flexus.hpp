@@ -37,6 +37,9 @@ class FlexusInterface
     virtual void doSave(std::string const& aDirName)         = 0;
     virtual void writeMeasurement(std::string const& aMeasurement, std::string const& aFilename) = 0;
 
+    virtual void pause()  = 0;
+    virtual void resume() = 0;
+    virtual bool isPaused() = 0;
     // ASID tracking interface
     virtual void initializeASIDList() = 0;
     virtual bool isASIDInitialized() const = 0;

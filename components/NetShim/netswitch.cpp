@@ -411,7 +411,6 @@ NetSwitchInternalBuffer::NetSwitchInternalBuffer(const int32_t bufferCount_)
     int i;
 
     assert(bufferCount_ >= 0);
-    assert(netSwitch != nullptr);
 
     for (i = 0; i < MAX_VC; i++) {
         buffersUsed[i]   = 0;

@@ -88,6 +88,7 @@ class FLEXUS_COMPONENT(Cache)
                                                 cfg.TagIssueLatency,
                                                 cfg.DataLatency,
                                                 cfg.DataIssueLatency,
+                                                cfg.MafIssueLatency,
                                                 (int)flexusIndex(),
                                                 cfg.CacheLevel,
                                                 cfg.QueueSizes,

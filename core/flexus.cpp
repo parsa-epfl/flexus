@@ -19,6 +19,7 @@
 #include <boost/iostreams/filter/gzip.hpp>
 #include <boost/iostreams/filtering_stream.hpp>
 #include <boost/algorithm/string.hpp>
+#include <atomic>
 #include <chrono>
 #include <ctime>
 #include <fstream>
@@ -55,6 +56,7 @@ class FlexusImpl : public FlexusInterface
     void_fn_vector theTerminateFunctions;
 
     bool theQuiesceRequested;
+    std::atomic<bool> paused;   // written by the QEMU main thread (pdes pause/play), read in advanceCycles
 
     std::list<std::pair<uint64_t, std::string>> dbgOverrides;
 
@@ -94,6 +96,9 @@ class FlexusImpl : public FlexusInterface
     void setDebugOverride();
     void terminateSimulation();
 
+    void pause();
+    void resume();
+    bool isPaused();
     // ASID tracking interface
     void initializeASIDList();
     bool isASIDInitialized() const { return theASIDInitialized; }
@@ -109,6 +114,7 @@ class FlexusImpl : public FlexusInterface
       , cycle_delay_log(0)
       , theCycleCountStat("sys-cycles")
       , theQuiesceRequested(false)
+      , paused(false)
       , theASIDChanged(false)
       , theASIDInitialized(false)
     {
@@ -123,6 +129,20 @@ FlexusImpl::setCycle(uint64_t cycle)
     theCycleCount = cycle;
     theStopCycle += cycle;
     cycle_delay_log += cycle;
+}
+
+void FlexusImpl::pause()
+{
+    paused = true;
+}
+
+void FlexusImpl::resume()
+{
+    paused = false;
+}
+bool FlexusImpl::isPaused()
+{
+    return paused;
 }
 
 void
@@ -154,7 +174,16 @@ FlexusImpl::advanceCycles(index_t aCycleCount)
     theCycleCountStat += aCycleCount;
     advanced_cycle_count += aCycleCount;
 
-    Qemu::API::qemu_api.tick();
+    for (int i = 0; i < aCycleCount; i++) {
+        Qemu::API::qemu_api.tick(false);
+        // Pause might be called by virtual timer after updating time, go on busy wait until pause is removed.
+        // TODO(perf): this spins a host core for the whole MNQ pause; tick(true) is time-neutral, so a short
+        // sleep per iteration would change only the wake-up latency.
+        while (isPaused()) {
+            // Make sure timers are still called but time not advanced
+            Qemu::API::qemu_api.tick(true);
+        }
+    }
 
     if (dbgOverrides.size()) {
         auto &front = dbgOverrides.front();
@@ -166,8 +195,10 @@ FlexusImpl::advanceCycles(index_t aCycleCount)
     }
 
     if ((theStopCycle > 0) && (theCycleCount >= theStopCycle)) {
-        DBG_(Dev, (<< "Reached target cycle count. Ending simulation."));
-        terminateSimulation();
+        if (Flexus::Qemu::API::qemu_api.can_stop()){
+            DBG_(Dev, (<< "Reached target cycle count. Ending simulation."));
+            terminateSimulation();
+        }
     }
 
     static uint64_t last_stats = 0;
@@ -198,6 +229,9 @@ FlexusImpl::doCycle()
     FLEXUS_PROFILE();
     // Frequencies are normalized to base 10
     for(index_t iter_idx = 0; iter_idx < 10; iter_idx++) {
+        if (isPaused()){
+            break;
+        }
         FLEXUS_DBG("--------------START FLEXUS CYCLE " << theCycleCount << " ------------------------");
         index_t advanceBy = 0;
         uint64_t oldCount = theCycleCount;
